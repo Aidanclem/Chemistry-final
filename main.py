@@ -1,345 +1,380 @@
 
-import os
-import sys
-import subprocess
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lewis Lab | Chemistry Game</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101522;color:#f1f5f9;font-family:Arial,sans-serif}
+header{padding:22px 6%;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #293348}
+.logo{font-size:25px;font-weight:800;color:#70a9ff}
+.logo span{color:white}
+.score{background:#202c40;padding:12px 20px;border-radius:12px}
+main{max-width:1150px;margin:35px auto;padding:0 20px}
+h1{font-size:36px;margin-bottom:8px}
+.sub{color:#94a3b8;margin-bottom:28px}
+.layout{display:grid;grid-template-columns:270px 1fr;gap:20px}
+.panel,.workspace{background:#1b2536;border:1px solid #303e55;border-radius:16px;padding:22px}
+h2{font-size:18px;margin-top:0}
+.level{padding:13px;background:#27354b;border-radius:10px;margin:9px 0;cursor:pointer;border:1px solid transparent}
+.level.active{border-color:#70a9ff;background:#263e60}
+.level small{display:block;color:#9cacc2;margin-top:5px}
+.instructions{color:#9cacc2;font-size:13px;line-height:1.7;margin-top:22px}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin:15px 0}
+.atom-tool,.bond-tool,.action{border:0;border-radius:10px;padding:12px 18px;cursor:pointer;font-size:15px;font-weight:bold}
+.atom-tool{background:#293950;color:white}
+.atom-tool.selected,.bond-tool.selected{outline:2px solid #70a9ff;background:#345783}
+.bond-tool{background:#293950;color:white}
+.action{background:#4389ed;color:white}
+.action.secondary{background:#35445b}
+.action.danger{background:#9c414b}
+.workspace-area{position:relative;height:390px;background:#111a29;border:1px solid #34435c;border-radius:12px;overflow:hidden;touch-action:manipulation}
+#canvas{width:100%;height:100%;position:absolute;inset:0}
+.atom{position:absolute;width:54px;height:54px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:bold;transform:translate(-50%,-50%);cursor:pointer;border:3px solid rgba(255,255,255,.2);z-index:2;user-select:none}
+.atom.H{background:#dce7f5;color:#152238}
+.atom.C{background:#64748b;color:white}
+.atom.N{background:#428ce0;color:white}
+.atom.O{background:#df5d68;color:white}
+.atom.selected{outline:4px solid #facc15;outline-offset:4px}
+#message{padding:14px;margin-top:15px;background:#26354b;border-radius:10px;color:#cbd5e1;min-height:45px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}
+.progress{height:7px;background:#34445b;border-radius:10px;margin:15px 0;overflow:hidden}
+#progressbar{height:100%;background:#63c99b;width:0%;transition:.3s}
+#success{display:none;text-align:center;background:#163e34;padding:22px;border-radius:12px;margin-top:15px}
+#success h2{color:#76e5b0}
+#success p{color:#c5f5df}
+.footer{text-align:center;color:#718096;padding:35px;font-size:13px}
+@media(max-width:750px){.layout{grid-template-columns:1fr}header{padding:18px}h1{font-size:28px}.workspace-area{height:340px}.panel{order:2}}
+</style>
+</head>
+<body>
 
-# Automatically install pygame if missing
-try:
-    import pygame
-except ImportError:
-    subprocess.check_call([
-        sys.executable, "-m", "pip", "install", "pygame"
-    ])
-    import pygame
+<header>
+<div class="logo">LEWIS <span>LAB.</span></div>
+<div class="score">⭐ Score: <strong id="score">0</strong></div>
+</header>
 
-import math
+<main>
+<h1>Build Your Molecule.</h1>
+<p class="sub">A hands-on chemistry challenge. Construct molecules using atoms, bonds, and electrons.</p>
 
-pygame.init()
+<div class="layout">
 
-WIDTH, HEIGHT = 1000, 700
-screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Lewis Lab - Chemistry Game")
-clock = pygame.time.Clock()
+<aside class="panel">
+<h2>MISSION SELECT</h2>
+<div id="levels"></div>
+<div class="progress"><div id="progressbar"></div></div>
+<p class="instructions">
+<strong>HOW TO PLAY</strong><br><br>
+1. Select an atom from the atom menu.<br>
+2. Click an empty space to place it.<br>
+3. Select a bond type.<br>
+4. Click two atoms to connect them.<br>
+5. Complete the molecule and check your work.<br><br>
+Right-click an atom to remove it.
+</p>
+</aside>
 
-BG = (22, 25, 35)
-PANEL = (35, 40, 55)
-WHITE = (240, 240, 245)
-BLUE = (75, 145, 230)
-GREEN = (65, 200, 125)
-RED = (230, 80, 80)
-YELLOW = (245, 195, 70)
-GRAY = (120, 130, 150)
+<section class="workspace">
+<h2 id="mission">Mission 1: Water</h2>
+<p id="formula" style="color:#70a9ff;font-size:24px;font-weight:bold">H₂O</p>
+<p id="description" style="color:#9cacc2">Construct a water molecule.</p>
 
-font = pygame.font.SysFont("arial", 22)
-big_font = pygame.font.SysFont("arial", 34, bold=True)
-small_font = pygame.font.SysFont("arial", 17)
+<h2>1. Select an atom</h2>
+<div class="tools">
+<button class="atom-tool" data-element="H">H Hydrogen</button>
+<button class="atom-tool" data-element="C">C Carbon</button>
+<button class="atom-tool" data-element="N">N Nitrogen</button>
+<button class="atom-tool" data-element="O">O Oxygen</button>
+</div>
 
-levels = [
-    {"name": "Water", "formula": "H2O",
-     "atoms": {"H": 2, "O": 1}, "bonds": [1, 1]},
-    {"name": "Carbon Dioxide", "formula": "CO2",
-     "atoms": {"C": 1, "O": 2}, "bonds": [2, 2]},
-    {"name": "Ammonia", "formula": "NH3",
-     "atoms": {"N": 1, "H": 3}, "bonds": [1, 1, 1]},
-    {"name": "Methane", "formula": "CH4",
-     "atoms": {"C": 1, "H": 4}, "bonds": [1, 1, 1, 1]}
-]
+<h2>2. Choose your bond</h2>
+<div class="tools">
+<button class="bond-tool selected" data-order="1">Single —</button>
+<button class="bond-tool" data-order="2">Double ═</button>
+<button class="bond-tool" data-order="3">Triple ≡</button>
+</div>
 
-valence = {"H": 1, "C": 4, "N": 3, "O": 2}
-colors = {
-    "H": WHITE,
-    "C": (90, 100, 115),
-    "N": BLUE,
-    "O": RED
+<h2>3. Build your molecule</h2>
+<div class="workspace-area" id="workspace">
+<svg id="canvas"></svg>
+</div>
+
+<div class="controls">
+<button class="action" onclick="checkMolecule()">CHECK MOLECULE</button>
+<button class="action secondary" onclick="clearMolecule()">CLEAR</button>
+<button class="action secondary" onclick="undo()">UNDO</button>
+</div>
+
+<div id="message">Select an atom to start building!</div>
+
+<div id="success">
+<h2>✓ Molecule Completed!</h2>
+<p id="successText">Excellent work!</p>
+<button class="action" onclick="nextLevel()">NEXT MISSION →</button>
+</div>
+
+</section>
+</div>
+</main>
+
+<div class="footer">LEWIS LAB • Learn Chemistry Through Experimentation</div>
+
+<script>
+const missions = [
+{name:"Water",formula:"H₂O",description:"Build water using two hydrogen atoms and one oxygen atom.",atoms:{H:2,O:1},bonds:[1,1]},
+{name:"Carbon Dioxide",formula:"CO₂",description:"Build carbon dioxide using two double bonds.",atoms:{C:1,O:2},bonds:[2,2]},
+{name:"Ammonia",formula:"NH₃",description:"Build ammonia using nitrogen and three hydrogen atoms.",atoms:{N:1,H:3},bonds:[1,1,1]},
+{name:"Methane",formula:"CH₄",description:"Build methane using carbon and four hydrogen atoms.",atoms:{C:1,H:4},bonds:[1,1,1,1]},
+{name:"Oxygen",formula:"O₂",description:"Build an oxygen molecule with a double bond.",atoms:{O:2},bonds:[2]}
+];
+
+const valence={H:1,C:4,N:3,O:2};
+let current=0,score=0,atoms=[],bonds=[],selectedElement=null,selectedAtom=null,bondOrder=1,finished=false,history=[];
+
+const workspace=document.getElementById("workspace");
+const svg=document.getElementById("canvas");
+
+function renderLevels(){
+document.getElementById("levels").innerHTML=missions.map((m,i)=>`
+<div class="level ${i===current?'active':''}" onclick="selectLevel(${i})">
+<strong>${i+1}. ${m.name}</strong>
+<small>${m.formula}</small>
+</div>`).join("");
 }
 
-level_index = 0
-atoms = []
-bonds = []
-selected_atom = None
-selected_element = None
-bond_order = 1
-message = "Choose an atom to begin!"
-completed = False
-score = 0
-
-
-def draw_text(text, x, y, color=WHITE, f=font):
-    image = f.render(str(text), True, color)
-    screen.blit(image, (x, y))
-
-
-def button(text, x, y, w, h, color):
-    pygame.draw.rect(screen, color, (x, y, w, h), border_radius=8)
-    label = font.render(text, True, WHITE)
-    screen.blit(label, (
-        x + (w-label.get_width())//2,
-        y + (h-label.get_height())//2
-    ))
-
-
-def reset():
-    global atoms, bonds, selected_atom, completed, message
-    atoms = []
-    bonds = []
-    selected_atom = None
-    completed = False
-    message = "Choose an atom to begin!"
-
-
-def atom_at(pos):
-    for i, atom in enumerate(atoms):
-        if math.hypot(atom["x"]-pos[0],
-                      atom["y"]-pos[1]) < 28:
-            return i
-    return None
-
-
-def draw_atom(atom, index):
-    x, y = atom["x"], atom["y"]
-    element = atom["element"]
-
-    pygame.draw.circle(screen, colors[element], (x, y), 25)
-
-    if index == selected_atom:
-        pygame.draw.circle(screen, YELLOW, (x, y), 30, 3)
-
-    label = big_font.render(element, True, BG)
-    screen.blit(label, (
-        x-label.get_width()//2,
-        y-label.get_height()//2
-    ))
-
-    bonded = sum(
-        b["order"] for b in bonds
-        if index in (b["a"], b["b"])
-    )
-
-    if element in ("O", "N"):
-        pairs = max(0, (valence[element]-bonded)//2)
-        for p in range(pairs):
-            angle = p * 2 * math.pi / max(pairs, 1)
-            dx = math.cos(angle)*38
-            dy = math.sin(angle)*38
-            pygame.draw.circle(
-                screen, YELLOW,
-                (int(x+dx), int(y+dy)), 3
-            )
-            pygame.draw.circle(
-                screen, YELLOW,
-                (int(x+dx+7), int(y+dy)), 3
-            )
-
-
-def draw_bond(b):
-    a = atoms[b["a"]]
-    c = atoms[b["b"]]
-
-    x1, y1 = a["x"], a["y"]
-    x2, y2 = c["x"], c["y"]
-
-    dx, dy = x2-x1, y2-y1
-    length = math.hypot(dx, dy)
-
-    if length == 0:
-        return
-
-    px, py = -dy/length*5, dx/length*5
-
-    for i in range(b["order"]):
-        offset = i-(b["order"]-1)/2
-        pygame.draw.line(
-            screen, WHITE,
-            (x1+px*offset, y1+py*offset),
-            (x2+px*offset, y2+py*offset), 3
-        )
-
-
-def check():
-    level = levels[level_index]
-
-    counts = {}
-    for atom in atoms:
-        e = atom["element"]
-        counts[e] = counts.get(e, 0)+1
-
-    if counts != level["atoms"]:
-        return False, "Incorrect number of atoms!"
-
-    if len(bonds) != len(level["bonds"]):
-        return False, "Incorrect number of bonds!"
-
-    orders = sorted(b["order"] for b in bonds)
-    if orders != sorted(level["bonds"]):
-        return False, "Incorrect bond types!"
-
-    for i, atom in enumerate(atoms):
-        total = sum(
-            b["order"] for b in bonds
-            if i in (b["a"], b["b"])
-        )
-        if total != valence[atom["element"]]:
-            return False, atom["element"] + " has incorrect bonding!"
-
-    visited = set()
-
-    def visit(i):
-        if i in visited:
-            return
-        visited.add(i)
-        for b in bonds:
-            if b["a"] == i:
-                visit(b["b"])
-            elif b["b"] == i:
-                visit(b["a"])
-
-    if atoms:
-        visit(0)
-
-    if len(visited) != len(atoms):
-        return False, "Connect every atom!"
-
-    return True, "Excellent! Molecule completed!"
-
-
-running = True
-
-while running:
-    screen.fill(BG)
-    level = levels[level_index]
-
-    draw_text("LEWIS LAB", 30, 20, YELLOW, big_font)
-    draw_text("LEVEL " + str(level_index+1) + "/4", 820, 28)
-
-    pygame.draw.rect(screen, PANEL, (25, 85, 950, 110),
-                     border_radius=12)
-
-    draw_text("TARGET MOLECULE", 45, 100, YELLOW, small_font)
-    draw_text(level["name"], 45, 125, WHITE, big_font)
-    draw_text("Formula: "+level["formula"], 450, 135)
-
-    pygame.draw.rect(screen, PANEL, (25, 215, 950, 340),
-                     border_radius=12)
-
-    draw_text("MOLECULE WORKSPACE", 45, 225, GRAY, small_font)
-
-    for b in bonds:
-        draw_bond(b)
-
-    for i, atom in enumerate(atoms):
-        draw_atom(atom, i)
-
-    draw_text("ATOMS", 35, 575, YELLOW)
-
-    for i, element in enumerate(["C", "H", "O", "N"]):
-        x = 145+i*90
-        pygame.draw.circle(screen, colors[element], (x, 595), 22)
-
-        if selected_element == element:
-            pygame.draw.circle(screen, YELLOW, (x, 595), 27, 3)
-
-        label = font.render(element, True, BG)
-        screen.blit(label, (
-            x-label.get_width()//2,
-            595-label.get_height()//2
-        ))
-
-    draw_text("BONDS", 520, 575, YELLOW)
-
-    for i in range(1, 4):
-        x = 610+(i-1)*65
-        button(str(i)+"x", x, 575, 55, 40,
-               BLUE if bond_order == i else GRAY)
-
-    button("CHECK MOLECULE", 35, 635, 240, 45, GREEN)
-    button("CLEAR", 300, 635, 120, 45, RED)
-
-    if completed:
-        button("NEXT LEVEL", 445, 635, 190, 45, BLUE)
-
-    draw_text(message, 35, 530, YELLOW, small_font)
-    draw_text("SCORE: "+str(score), 820, 530, YELLOW)
-
-    for event in pygame.event.get():
-        if event.type == pygame.QUIT:
-            running = False
-
-        if event.type == pygame.MOUSEBUTTONDOWN:
-            x, y = event.pos
-
-            if completed and 445 <= x <= 635 and 635 <= y <= 680:
-                if level_index < 3:
-                    level_index += 1
-                    reset()
-                else:
-                    level_index = 0
-                    score = 0
-                    reset()
-                    message = "You completed all four molecules!"
-
-            elif 35 <= x <= 275 and 635 <= y <= 680:
-                if not completed:
-                    valid, result = check()
-                    message = result
-                    if valid:
-                        completed = True
-                        score += 100
-
-            elif 300 <= x <= 420 and 635 <= y <= 680:
-                reset()
-
-            elif 575 <= y <= 620 and 610 <= x <= 795:
-                bond_order = min(3, (x-610)//65+1)
-
-            elif 570 <= y <= 620 and 100 <= x <= 480:
-                for i, e in enumerate(["C", "H", "O", "N"]):
-                    if abs(x-(145+i*90)) < 27:
-                        selected_element = e
-                        selected_atom = None
-
-            elif 245 <= y <= 545 and 35 <= x <= 960:
-                clicked = atom_at(event.pos)
-
-                if event.button == 3 and clicked is not None:
-                    atoms.pop(clicked)
-                    bonds = [
-                        {
-                            "a": b["a"]-(b["a"] > clicked),
-                            "b": b["b"]-(b["b"] > clicked),
-                            "order": b["order"]
-                        }
-                        for b in bonds
-                        if clicked not in (b["a"], b["b"])
-                    ]
-                    selected_atom = None
-
-                elif selected_element and clicked is None:
-                    atoms.append({
-                        "element": selected_element,
-                        "x": x,
-                        "y": y
-                    })
-
-                elif clicked is not None:
-                    if selected_atom is None:
-                        selected_atom = clicked
-                    elif clicked != selected_atom:
-                        exists = any(
-                            {b["a"], b["b"]} ==
-                            {selected_atom, clicked}
-                            for b in bonds
-                        )
-
-                        if not exists:
-                            bonds.append({
-                                "a": selected_atom,
-                                "b": clicked,
-                                "order": bond_order
-                            })
-
-                        selected_atom = None
-
-    pygame.display.flip()
-    clock.tick(60)
-
-pygame.quit()
+function selectLevel(i){
+if(i>current)return;
+current=i;
+clearMolecule();
+renderLevels();
+updateMission();
+}
+
+function updateMission(){
+let m=missions[current];
+document.getElementById("mission").textContent=`Mission ${current+1}: ${m.name}`;
+document.getElementById("formula").textContent=m.formula;
+document.getElementById("description").textContent=m.description;
+document.getElementById("progressbar").style.width=(current/missions.length*100)+"%";
+}
+
+document.querySelectorAll(".atom-tool").forEach(btn=>{
+btn.onclick=()=>{
+selectedElement=btn.dataset.element;
+selectedAtom=null;
+document.querySelectorAll(".atom-tool").forEach(b=>b.classList.remove("selected"));
+btn.classList.add("selected");
+document.querySelectorAll(".atom").forEach(a=>a.classList.remove("selected"));
+message("Click an empty space to place "+selectedElement+".");
+};
+});
+
+document.querySelectorAll(".bond-tool").forEach(btn=>{
+btn.onclick=()=>{
+bondOrder=Number(btn.dataset.order);
+document.querySelectorAll(".bond-tool").forEach(b=>b.classList.remove("selected"));
+btn.classList.add("selected");
+message("Selected "+bondOrder+"-order bond. Click two atoms to connect them.");
+};
+});
+
+function message(t){
+document.getElementById("message").textContent=t;
+}
+
+function saveHistory(){
+history.push(JSON.stringify({atoms,bonds}));
+if(history.length>30)history.shift();
+}
+
+function undo(){
+if(!history.length)return message("Nothing to undo.");
+let old=JSON.parse(history.pop());
+atoms=old.atoms;
+bonds=old.bonds;
+selectedAtom=null;
+render();
+}
+
+function clearMolecule(){
+atoms=[];
+bonds=[];
+history=[];
+selectedAtom=null;
+selectedElement=null;
+finished=false;
+document.getElementById("success").style.display="none";
+document.querySelectorAll(".atom-tool").forEach(b=>b.classList.remove("selected"));
+render();
+message("Workspace cleared. Start building!");
+}
+
+function addAtom(x,y){
+if(!selectedElement)return message("Choose an atom first.");
+saveHistory();
+atoms.push({element:selectedElement,x,y});
+render();
+message(selectedElement+" atom placed!");
+}
+
+function connect(a,b){
+if(a===b)return;
+if(bonds.some(x=>(x.a===a&&x.b===b)||(x.a===b&&x.b===a))){
+return message("These atoms are already connected.");
+}
+saveHistory();
+bonds.push({a,b,order:bondOrder});
+selectedAtom=null;
+render();
+message("Bond created!");
+}
+
+function render(){
+workspace.querySelectorAll(".atom").forEach(a=>a.remove());
+svg.innerHTML="";
+let w=workspace.clientWidth,h=workspace.clientHeight;
+svg.setAttribute("viewBox",`0 0 ${w} ${h}`);
+
+bonds.forEach(b=>{
+let a=atoms[b.a],c=atoms[b.b];
+let dx=c.x-a.x,dy=c.y-a.y;
+let len=Math.hypot(dx,dy)||1;
+let px=-dy/len*5,py=dx/len*5;
+
+for(let i=0;i<b.order;i++){
+let offset=(i-(b.order-1)/2);
+let line=document.createElementNS("http://www.w3.org/2000/svg","line");
+line.setAttribute("x1",a.x+px*offset);
+line.setAttribute("y1",a.y+py*offset);
+line.setAttribute("x2",c.x+px*offset);
+line.setAttribute("y2",c.y+py*offset);
+line.setAttribute("stroke","#f1f5f9");
+line.setAttribute("stroke-width","3");
+svg.appendChild(line);
+}
+});
+
+atoms.forEach((a,i)=>{
+let el=document.createElement("div");
+el.className="atom "+a.element+(selectedAtom===i?" selected":"");
+el.textContent=a.element;
+el.style.left=(a.x/w*100)+"%";
+el.style.top=(a.y/h*100)+"%";
+
+let bonded=bonds.filter(b=>b.a===i||b.b===i).reduce((s,b)=>s+b.order,0);
+let pairs=Math.max(0,Math.floor((valence[a.element]-bonded)/2));
+el.title=a.element+" • "+bonded+" bonds • "+pairs+" lone pairs";
+
+el.onclick=e=>{
+e.stopPropagation();
+if(selectedAtom!==null&&selectedAtom!==i){
+connect(selectedAtom,i);
+}else{
+selectedAtom=i;
+selectedElement=null;
+document.querySelectorAll(".atom-tool").forEach(b=>b.classList.remove("selected"));
+render();
+message("Atom selected. Click another atom to connect it.");
+}
+};
+
+el.oncontextmenu=e=>{
+e.preventDefault();
+saveHistory();
+atoms.splice(i,1);
+bonds=bonds.filter(b=>b.a!==i&&b.b!==i).map(b=>({
+...b,a:b.a>i?b.a-1:b.a,b:b.b>i?b.b-1:b.b
+}));
+selectedAtom=null;
+render();
+message("Atom removed.");
+};
+
+workspace.appendChild(el);
+});
+}
+
+workspace.addEventListener("click",e=>{
+if(e.target!==workspace&&e.target!==svg)return;
+if(!selectedElement)return;
+let rect=workspace.getBoundingClientRect();
+addAtom(e.clientX-rect.left,e.clientY-rect.top);
+});
+
+function checkMolecule(){
+if(finished)return;
+let m=missions[current];
+let counts={};
+
+atoms.forEach(a=>counts[a.element]=(counts[a.element]||0)+1);
+
+if(JSON.stringify(Object.entries(counts).sort())!==JSON.stringify(Object.entries(m.atoms).sort())){
+return message("Incorrect atoms! Check the required molecular formula.");
+}
+
+if(bonds.length!==m.bonds.length){
+return message("Incorrect number of bonds. Keep building!");
+}
+
+if([...bonds.map(b=>b.order)].sort().join(",")!==[...m.bonds].sort().join(",")){
+return message("Check your single, double, and triple bonds.");
+}
+
+for(let i=0;i<atoms.length;i++){
+let total=bonds.filter(b=>b.a===i||b.b===i).reduce((s,b)=>s+b.order,0);
+if(total!==valence[atoms[i].element]){
+return message(atoms[i].element+" does not have the correct number of bonds.");
+}
+}
+
+let visited=new Set();
+function visit(i){
+if(visited.has(i))return;
+visited.add(i);
+bonds.forEach(b=>{
+if(b.a===i)visit(b.b);
+if(b.b===i)visit(b.a);
+});
+}
+if(atoms.length)visit(0);
+
+if(visited.size!==atoms.length)return message("Every atom must be connected!");
+
+finished=true;
+score+=100;
+document.getElementById("score").textContent=score;
+document.getElementById("success").style.display="block";
+document.getElementById("successText").textContent=`You successfully constructed ${m.name}! You earned 100 points.`;
+message("Perfect! All bonding rules satisfied.");
+}
+
+function nextLevel(){
+if(current<missions.length-1){
+current++;
+clearMolecule();
+renderLevels();
+updateMission();
+}else{
+document.getElementById("successText").textContent="You mastered all five molecules! Final score: "+score;
+document.querySelector("#success h2").textContent="🏆 Chemistry Master!";
+document.querySelector("#success button").textContent="PLAY AGAIN";
+document.querySelector("#success button").onclick=()=>{
+current=0;score=0;
+document.getElementById("score").textContent=score;
+document.querySelector("#success h2").textContent="✓ Molecule Completed!";
+document.querySelector("#success button").onclick=nextLevel;
+clearMolecule();renderLevels();updateMission();
+};
+}
+}
+
+window.addEventListener("resize",render);
+renderLevels();
+updateMission();
+render();
+</script>
+</body>
+</html>
